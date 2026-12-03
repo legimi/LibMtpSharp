@@ -38,6 +38,16 @@ namespace LibMtpSharpStandardMacOS
         private MtpDeviceStruct CurrentMtpDeviceStruct =>
             Marshal.PtrToStructure<MtpDeviceStruct>(_mptDeviceStructPointer);
 
+        /// <summary>
+        /// Re-reads the storage list from the device. libmtp fills it once at open and does not update the
+        /// free space afterwards, so call this before reading the free space from <see cref="GetStorages"/>.
+        /// </summary>
+        public void RefreshStorages()
+        {
+            if (LibMtpLibrary.PopulateStorages(_mptDeviceStructPointer) < 0)
+                throw CreateOperationException("Failed to read the storage list.");
+        }
+
         public IEnumerable<DeviceStorageStruct> GetStorages()
         {
             var deviceStorage = Marshal.PtrToStructure<DeviceStorageStruct>(CurrentMtpDeviceStruct.storage);
