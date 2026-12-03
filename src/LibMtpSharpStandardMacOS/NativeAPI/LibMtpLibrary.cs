@@ -68,11 +68,18 @@ namespace LibMtpSharpStandardMacOS.NativeAPI
         static LibMtpLibrary()
         {
             LIBMTP_Init();
-            LIBMTP_Init_MTPZ(ToNullTerminatedUtf8(MTPZ.publicExponent),
-                ToNullTerminatedUtf8(MTPZ.encryptionKeyHex),
-                    ToNullTerminatedUtf8(MTPZ.modulus),
-                        ToNullTerminatedUtf8(MTPZ.privateKey),
-                            ToNullTerminatedUtf8(MTPZ.certificateHex));
+            try
+            {
+                LIBMTP_Init_MTPZ(ToNullTerminatedUtf8(MTPZ.publicExponent),
+                    ToNullTerminatedUtf8(MTPZ.encryptionKeyHex),
+                        ToNullTerminatedUtf8(MTPZ.modulus),
+                            ToNullTerminatedUtf8(MTPZ.privateKey),
+                                ToNullTerminatedUtf8(MTPZ.certificateHex));
+            }
+            catch (EntryPointNotFoundException)
+            {
+                // libmtp built with --disable-mtpz has no MTPZ (Zune) support; other devices do not need it.
+            }
         }
 
         internal static byte[] ToNullTerminatedUtf8(string value)
@@ -82,7 +89,9 @@ namespace LibMtpSharpStandardMacOS.NativeAPI
             return bytes;
         }
 
-        [DllImport(LibMtpName, CallingConvention = CallingConvention.Cdecl)]
+        // LIBMTP_Free is a plain free(); calling it from libc keeps working with libmtp builds that export only
+        // LIBMTP_FreeMemory (1.1.2x) as well as with those that export only LIBMTP_Free (1.1.19).
+        [DllImport("libc", EntryPoint = "free", CallingConvention = CallingConvention.Cdecl)]
         private static extern void LIBMTP_Free(IntPtr ptrToFree);
 
         public static void Free(IntPtr ptrToFree)
