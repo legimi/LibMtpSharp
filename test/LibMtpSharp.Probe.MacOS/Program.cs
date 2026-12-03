@@ -14,7 +14,10 @@ const string PartialName = "probe.azw.partial";
 const string RenamedName = "probe.azw";
 const string ThroughputName = "probe-throughput.bin";
 const string CancelName = "probe-cancel.bin";
-var probeNames = new[] { TestBook, PartialName, RenamedName, ThroughputName, CancelName };
+const string DuplicateName = "probe-dup.azw";
+const string SourceName = "probe-src.azw";
+const string OverwriteName = "probe-overwrite.bin";
+var probeNames = new[] { TestBook, PartialName, RenamedName, ThroughputName, CancelName, DuplicateName, SourceName, OverwriteName };
 
 var summary = new List<string>();
 var created = new List<uint>();
@@ -61,19 +64,34 @@ if (documents == null)
 }
 
 docsId = documents.ItemId;
-IReadOnlyList<MtpObjectInfo> listing = null;
-Step("GetFileListing", () =>
+Step("GetFileListing (uncached session)", () =>
 {
-    listing = device.GetFileListing();
+    var all = device.GetFileListing();
+    return $"{all.Count} objects";
+}, "fileListing");
+IReadOnlyList<MtpObjectInfo> listing = null;
+Step("ListFolder(documents)", () =>
+{
+    listing = Docs();
     return $"{listing.Count} objects, folders={listing.Count(f => f.IsFolder)}";
 }, "listing");
 
 if (listing == null)
     return Finish(2);
 
+Log("documents: " + string.Join(", ", listing.Select(f => $"{f.Name}{(f.IsFolder ? "/" : "")}")));
+var sourceBook = Environment.GetEnvironmentVariable("PROBE_BOOK");
+if (listing.Any(f => f.IsFolder == false && f.Name.EndsWith(".azw", StringComparison.OrdinalIgnoreCase) && probeNames.Contains(f.Name) == false) == false
+    && string.IsNullOrEmpty(sourceBook) == false)
+{
+    Log($"No book on the device, uploading {sourceBook} as {SourceName}");
+    Upload(SourceName, File.ReadAllBytes(sourceBook), "sourceUpload");
+    listing = Docs();
+}
+
 var firstBook = listing.FirstOrDefault(f => f.ParentId == docsId && f.IsFolder == false
                                             && f.Name.EndsWith(".azw", StringComparison.OrdinalIgnoreCase)
-                                            && probeNames.Contains(f.Name) == false);
+                                            && (probeNames.Contains(f.Name) == false || f.Name == SourceName));
 if (firstBook == null)
 {
     Log("No .azw book in documents.");
@@ -135,7 +153,7 @@ if (partialId != 0)
         device.SetFileName(partialId, RenamedName);
         return "ok";
     }, "rename");
-    var l = device.GetFileListing();
+    var l = Docs();
     var renamed = l.Where(f => f.ParentId == docsId && probeNames.Contains(f.Name)).ToList();
     Log("Listing after rename: " + string.Join(", ", renamed.Select(f => $"{f.Name}(id={f.ItemId},size={f.Size})")));
     var afterRename = ModDate(RenamedName);
@@ -178,7 +196,7 @@ var throughputId = 0u;
                 return $"threw {DescribeError(e)}, first chunk bytes={sink.Total}, writes={sink.Writes}";
             }
         }, "downloadCancel");
-        Step("Listing after download cancel (session alive?)", () => $"{device.GetFileListing().Count} objects", "afterDownloadCancel");
+        Step("Listing after download cancel (session alive?)", () => $"{Docs().Count} objects", "afterDownloadCancel");
     }
 }
 
@@ -198,7 +216,7 @@ Step("SendFileFromStream cancelled at half", () =>
 }, "uploadCancel");
 Step("Listing after upload cancel", () =>
 {
-    var l = device.GetFileListing();
+    var l = Docs();
     var left = l.Where(f => f.ParentId == docsId && f.Name == CancelName).ToList();
     foreach (var f in left)
         created.Add(f.ItemId);
@@ -207,9 +225,69 @@ Step("Listing after upload cancel", () =>
         : $"{l.Count} objects, left: " + string.Join(", ", left.Select(f => $"{f.Name} id={f.ItemId} size={f.Size}"));
 }, "afterUploadCancel");
 
+// Replace without rename: send the new copy under the same name first, then delete the old object by id.
+{
+    var first = Upload(DuplicateName, Enumerable.Repeat((byte)1, 4096).ToArray(), "duplicate.first");
+    var second = Upload(DuplicateName, Enumerable.Repeat((byte)2, 8192).ToArray(), "duplicate.second");
+    Step("Listing with duplicate name", () =>
+    {
+        var dups = Docs().Where(f => f.ParentId == docsId && f.Name == DuplicateName).ToList();
+        return $"{dups.Count} objects: " + string.Join(", ", dups.Select(f => $"id={f.ItemId} size={f.Size}"));
+    }, "duplicate.listing");
+    if (first != 0 && second != 0)
+    {
+        Step("Delete older duplicate, check the newer stays", () =>
+        {
+            device.DeleteObject(first);
+            var left = Docs().Where(f => f.ParentId == docsId && f.Name == DuplicateName).ToList();
+            var head = device.GetPartialObject(second, 0, 4);
+            return $"left={left.Count} ids={string.Join(",", left.Select(f => f.ItemId))} size={left.FirstOrDefault()?.Size} newerHead={Hex(head)}";
+        }, "duplicate.afterDeleteOlder");
+    }
+}
+
+// Interrupted send over an existing name: does the original survive?
+{
+    var original = Enumerable.Repeat((byte)0xAA, ThroughputSize).ToArray();
+    var originalId = Upload(OverwriteName, original, "overwrite.original");
+    if (originalId != 0)
+    {
+        Step("Send same name, cancelled at half", () =>
+        {
+            var src = new CancelAtStream(Enumerable.Repeat((byte)0xBB, ThroughputSize).ToArray(), ThroughputSize / 2);
+            try
+            {
+                var id = device.SendFileFromStream(src, OverwriteName, (ulong)ThroughputSize, storageId, docsId, () => src.Cancelled);
+                created.Add(id);
+                return $"completed id={id}";
+            }
+            catch (Exception e)
+            {
+                return $"threw {DescribeError(e)}";
+            }
+        }, "overwrite.cancelled");
+        Step("Original after cancelled overwrite", () =>
+        {
+            var l = Docs().Where(f => f.Name == OverwriteName).ToList();
+            var ms = new MemoryStream();
+            try { device.GetFileToStream(originalId, ms, () => false); } catch (Exception e) { return $"objects={l.Count} ({string.Join(",", l.Select(f => $"{f.ItemId}:{f.Size}"))}) read original failed: {DescribeError(e)}"; }
+            var bytes = ms.ToArray();
+            return $"objects={l.Count} ({string.Join(",", l.Select(f => $"{f.ItemId}:{f.Size}"))}) originalLen={bytes.Length} allAA={bytes.All(b => b == 0xAA)} countBB={bytes.Count(b => b == 0xBB)}";
+        }, "overwrite.originalAfterCancel");
+    }
+}
+
+Step("Listing twice: dates stable?", () =>
+{
+    var a = Docs().Where(f => f.IsFolder == false).ToDictionary(f => f.ItemId, f => f.ModificationDate);
+    Thread.Sleep(1500);
+    var b = Docs().Where(f => f.IsFolder == false).ToDictionary(f => f.ItemId, f => f.ModificationDate);
+    var diff = a.Count(kv => b.TryGetValue(kv.Key, out var v) && v != kv.Value);
+    return $"files={a.Count} changedBetweenListings={diff}";
+}, "modDate.stableAcrossListings");
+
 Step(".sdr folders with >=2 .mbs/.mbp files", () =>
 {
-    var l = device.GetFileListing();
     var sdrFolders = device.ListFolder(storageId, docsId)
         .Where(f => f.IsFolder && f.Name.EndsWith(".sdr", StringComparison.OrdinalIgnoreCase))
         .ToList();
@@ -217,7 +295,7 @@ Step(".sdr folders with >=2 .mbs/.mbp files", () =>
     var sb = new StringBuilder();
     foreach (var sdr in sdrFolders)
     {
-        var files = l.Where(f => f.ParentId == sdr.ItemId &&
+        var files = device.ListFolder(storageId, sdr.ItemId).Where(f =>
                                  (f.Name.EndsWith(".mbs", StringComparison.OrdinalIgnoreCase)
                                   || f.Name.EndsWith(".mbp", StringComparison.OrdinalIgnoreCase))).ToList();
         if (files.Count < 2)
@@ -233,7 +311,7 @@ int Finish(int code)
 {
     Step("Cleanup", () =>
     {
-        var l = device.GetFileListing();
+        var l = docsId == 0 ? new List<MtpObjectInfo>() : Docs();
         var ids = created.Concat(l.Where(f => f.ParentId == docsId && probeNames.Contains(f.Name)).Select(f => f.ItemId))
             .Distinct().ToList();
         var failed = 0;
@@ -249,7 +327,7 @@ int Finish(int code)
                 Log($"  delete {id} failed: {e.Message}");
             }
         }
-        var left = device.GetFileListing().Count(f => f.ParentId == docsId && probeNames.Contains(f.Name));
+        var left = Docs().Count(f => f.ParentId == docsId && probeNames.Contains(f.Name));
         summary.Add($"cleanup.leftover={left}");
         return $"deleted {ids.Count - failed}/{ids.Count}, leftover probe files: {left}";
     });
@@ -261,6 +339,8 @@ int Finish(int code)
     Console.WriteLine("======================================");
     return code;
 }
+
+IReadOnlyList<MtpObjectInfo> Docs() => device.ListFolder(storageId, docsId);
 
 uint Upload(string name, byte[] data, string key, Stopwatch external = null)
 {
@@ -277,7 +357,7 @@ uint Upload(string name, byte[] data, string key, Stopwatch external = null)
 
 long ModDate(string name)
 {
-    var f = device.GetFileListing().FirstOrDefault(x => x.ParentId == docsId && x.Name == name);
+    var f = Docs().FirstOrDefault(x => x.ParentId == docsId && x.Name == name);
     return f == null ? -1 : f.ModificationDate;
 }
 
@@ -340,7 +420,7 @@ void ResolveNativeLibrary()
             {
                 var real = new FileInfo(c).ResolveLinkTarget(true)?.FullName ?? c;
                 Console.WriteLine($"Loaded {c}");
-                summary.Add($"libmtp={c} (real: {real}, {new FileInfo(real).Length} bytes){(c.StartsWith("/opt/homebrew") || c.StartsWith("/usr/local") ? " FALLBACK, NOT the app's libmtp" : "")}");
+                if (summary.Any(x => x.StartsWith("libmtp=")) == false) summary.Add($"libmtp={c} (real: {real}, {new FileInfo(real).Length} bytes){(c.StartsWith("/opt/homebrew") || c.StartsWith("/usr/local") ? " FALLBACK, NOT the app's libmtp" : "")}");
                 return h;
             }
         return IntPtr.Zero;
