@@ -68,11 +68,18 @@ namespace LibMtpSharpStandardMacOS.NativeAPI
         static LibMtpLibrary()
         {
             LIBMTP_Init();
-            LIBMTP_Init_MTPZ(Encoding.UTF8.GetBytes(MTPZ.publicExponent),
-                Encoding.UTF8.GetBytes(MTPZ.encryptionKeyHex),
-                    Encoding.UTF8.GetBytes(MTPZ.modulus),
-                        Encoding.UTF8.GetBytes(MTPZ.privateKey),
-                            Encoding.UTF8.GetBytes(MTPZ.certificateHex));
+            LIBMTP_Init_MTPZ(ToNullTerminatedUtf8(MTPZ.publicExponent),
+                ToNullTerminatedUtf8(MTPZ.encryptionKeyHex),
+                    ToNullTerminatedUtf8(MTPZ.modulus),
+                        ToNullTerminatedUtf8(MTPZ.privateKey),
+                            ToNullTerminatedUtf8(MTPZ.certificateHex));
+        }
+
+        internal static byte[] ToNullTerminatedUtf8(string value)
+        {
+            var bytes = new byte[Encoding.UTF8.GetByteCount(value) + 1];
+            Encoding.UTF8.GetBytes(value, 0, value.Length, bytes, 0);
+            return bytes;
         }
 
         [DllImport(LibMtpName, CallingConvention = CallingConvention.Cdecl)]

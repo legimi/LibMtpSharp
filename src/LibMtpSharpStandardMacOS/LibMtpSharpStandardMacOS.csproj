@@ -3,12 +3,12 @@
   <PropertyGroup>
     <TargetFramework>netstandard2.0</TargetFramework>
     <LangVersion>9</LangVersion>
-    <Version>0.1.12</Version>
+    <Version>0.1.13</Version>
     <Title>LibMtpSharpStandardMacOS</Title>
     <Authors>Alexandr Shevchenko Legimi</Authors>
     <Description>The wrapper of LibMtp library for .Net Standard with MacOS dependencies</Description>
     <Copyright>Copyright © 2023 Legimi</Copyright>
-    <PackageReleaseNotes>Added support for detecting the connection and the disconnection of USB device</PackageReleaseNotes>
+    <PackageReleaseNotes>Added partial object, rename, file listing and stream transfer bindings; fixed string marshalling and file type size</PackageReleaseNotes>
     <GeneratePackageOnBuild>true</GeneratePackageOnBuild>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
