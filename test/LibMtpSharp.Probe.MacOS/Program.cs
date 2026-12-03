@@ -37,6 +37,8 @@ summary.Add($"device={raw}");
 
 // No Dispose on the device on purpose: closing it resets USB and the Kindle disappears for ~10 s.
 var device = new OpenedMtpDevice(ref raw, cached: false);
+// The finalizer calls ReleaseDevice (USB reset), which would also make the Kindle disappear at process exit.
+GC.SuppressFinalize(device);
 
 foreach (var cap in Enum.GetValues<DeviceCapability>())
 {
@@ -332,7 +334,9 @@ void ResolveNativeLibrary()
         foreach (var c in candidates)
             if (string.IsNullOrEmpty(c) == false && File.Exists(c) && NativeLibrary.TryLoad(c, out var h))
             {
+                var real = new FileInfo(c).ResolveLinkTarget(true)?.FullName ?? c;
                 Console.WriteLine($"Loaded {c}");
+                summary.Add($"libmtp={c} (real: {real}, {new FileInfo(real).Length} bytes){(c.StartsWith("/opt/homebrew") || c.StartsWith("/usr/local") ? " FALLBACK, NOT the app's libmtp" : "")}");
                 return h;
             }
         return IntPtr.Zero;
