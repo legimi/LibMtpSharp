@@ -62,13 +62,15 @@ whether `probe-overwrite.bin` still has its original size and content (`0xAA` by
 
 ## 5. Report back
 
+Most useful next: an older MTP Kindle such as Paperwhite 11th generation (2021) or Kindle 11th generation (2022).
+
 Send the human this, ready to paste into Redmine #45333:
 - Kindle model, generation, firmware; Mac arch and macOS version.
 - The full block between `==== SUMMARY` markers.
 - The `device=` line (VID/PID) and the last line naming the device.
 - Anything unexpected (failed steps that are not in the "known" list below, leftovers, crashes).
 
-Known results on the reference device (PID 0x9981, arm64): `GetPartialObject` works; `SendPartialObject`
+Known results on the reference device (Kindle Paperwhite 12th generation, PID 0x9981 — libmtp names it Kindle Scribe; arm64): `GetPartialObject` works; `SendPartialObject`
 unsupported; `SetFileName` fails with PTP 0x201C; `GetFileListing` returns 0 objects (uncached session — expected);
 same-name upload creates one file behind two ids; an interrupted overwrite keeps the original; ~21 MB/s both ways.
 Differences from this list are exactly what the team needs.
