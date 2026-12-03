@@ -256,22 +256,22 @@ namespace LibMtpSharpStandardMacOS
             }
         }
 
-        public IReadOnlyList<FileStruct> GetFileListing()
+        /// <summary>
+        /// Lists every file on the device. libmtp never returns folders here; use <see cref="ListFolder"/> for them.
+        /// </summary>
+        public IReadOnlyList<MtpObjectInfo> GetFileListing()
         {
             var listPointer = LibMtpLibrary.GetFilelistingWithCallback(_mptDeviceStructPointer, null);
-            var result = new List<FileStruct>();
+            var result = new List<MtpObjectInfo>();
             var current = listPointer;
             try
             {
                 while (current != IntPtr.Zero)
                 {
                     var file = Marshal.PtrToStructure<FileStruct>(current);
-                    var next = file.next;
-                    // native name and next pointers die with DestroyFile below, so detach the copy
-                    file.FileNamePtr = MarshalUtils.StringToPtrUTF8(file.FileName);
-                    file.next = IntPtr.Zero;
-                    result.Add(file);
-                    current = next;
+                    // the name is copied into a managed string before DestroyFile frees it below
+                    result.Add(MtpObjectInfo.From(file));
+                    current = file.next;
                 }
             }
             finally
@@ -285,6 +285,18 @@ namespace LibMtpSharpStandardMacOS
                 }
             }
 
+            return result;
+        }
+
+        /// <summary>
+        /// Lists the direct children of a folder, folders included. Requires a device opened with cached: false.
+        /// </summary>
+        public IReadOnlyList<MtpObjectInfo> ListFolder(uint storageId, uint parentId)
+        {
+            var result = new List<MtpObjectInfo>();
+            // names are copied while the native list is still alive; it is destroyed when the enumeration ends
+            foreach (var item in GetFolderContent(storageId, parentId))
+                result.Add(MtpObjectInfo.From(item));
             return result;
         }
 

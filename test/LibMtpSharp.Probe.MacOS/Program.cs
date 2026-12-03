@@ -51,35 +51,36 @@ var storageId = storage.Id;
 Log($"Storage {storageId} free={storage.FreeSpaceInBytes} max={storage.MaxCapacity}");
 
 uint docsId = 0;
-IReadOnlyList<FileStruct> listing = null;
-Step("GetFileListing", () =>
-{
-    listing = device.GetFileListing();
-    return $"{listing.Count} objects";
-}, "listing");
-
-if (listing == null)
-    return Finish(2);
-
-var documents = listing.FirstOrDefault(f => f.Filetype == FileTypeEnum.Folder && f.FileName == "documents"
-                                                && f.StorageId == storageId);
-if (documents.ItemId == 0)
+const uint RootFolderId = 0xFFFFFFFF;
+// libmtp's file listing never contains folders, so folders come from folder listings.
+var documents = device.ListFolder(storageId, RootFolderId).FirstOrDefault(f => f.IsFolder && f.Name == "documents");
+if (documents == null)
 {
     Log("No documents folder found.");
     return Finish(2);
 }
 
 docsId = documents.ItemId;
-var firstBook = listing.FirstOrDefault(f => f.ParentId == docsId && f.Filetype != FileTypeEnum.Folder
-                                            && f.FileName.EndsWith(".azw", StringComparison.OrdinalIgnoreCase)
-                                            && probeNames.Contains(f.FileName) == false);
-if (firstBook.ItemId == 0)
+IReadOnlyList<MtpObjectInfo> listing = null;
+Step("GetFileListing", () =>
+{
+    listing = device.GetFileListing();
+    return $"{listing.Count} objects, folders={listing.Count(f => f.IsFolder)}";
+}, "listing");
+
+if (listing == null)
+    return Finish(2);
+
+var firstBook = listing.FirstOrDefault(f => f.ParentId == docsId && f.IsFolder == false
+                                            && f.Name.EndsWith(".azw", StringComparison.OrdinalIgnoreCase)
+                                            && probeNames.Contains(f.Name) == false);
+if (firstBook == null)
 {
     Log("No .azw book in documents.");
     return Finish(2);
 }
 
-Log($"First book: {firstBook.FileName} id={firstBook.ItemId} size={firstBook.FileSize} mod={firstBook.ModificationDate}");
+Log($"First book: {firstBook.Name} id={firstBook.ItemId} size={firstBook.Size} mod={firstBook.ModificationDate}");
 
 byte[] bookHead = null;
 Step("GetPartialObject(book, 0, 65536)", () =>
@@ -135,12 +136,12 @@ if (partialId != 0)
         return "ok";
     }, "rename");
     var l = device.GetFileListing();
-    var renamed = l.Where(f => f.ParentId == docsId && probeNames.Contains(f.FileName)).ToList();
-    Log("Listing after rename: " + string.Join(", ", renamed.Select(f => $"{f.FileName}(id={f.ItemId},size={f.FileSize})")));
+    var renamed = l.Where(f => f.ParentId == docsId && probeNames.Contains(f.Name)).ToList();
+    Log("Listing after rename: " + string.Join(", ", renamed.Select(f => $"{f.Name}(id={f.ItemId},size={f.Size})")));
     var afterRename = ModDate(RenamedName);
     Log($"modificationdate before rename: {Describe(before)}, after rename: {Describe(afterRename)}");
     summary.Add($"modDate.afterRename: before={Describe(before)} after={Describe(afterRename)}");
-    summary.Add($"rename.visible={renamed.Any(f => f.ItemId == partialId && f.FileName == RenamedName)}");
+    summary.Add($"rename.visible={renamed.Any(f => f.ItemId == partialId && f.Name == RenamedName)}");
 }
 
 var payload = new byte[ThroughputSize];
@@ -198,27 +199,30 @@ Step("SendFileFromStream cancelled at half", () =>
 Step("Listing after upload cancel", () =>
 {
     var l = device.GetFileListing();
-    var left = l.Where(f => f.ParentId == docsId && f.FileName == CancelName).ToList();
+    var left = l.Where(f => f.ParentId == docsId && f.Name == CancelName).ToList();
     foreach (var f in left)
         created.Add(f.ItemId);
     return left.Count == 0
         ? $"{l.Count} objects, no {CancelName} left"
-        : $"{l.Count} objects, left: " + string.Join(", ", left.Select(f => $"{f.FileName} id={f.ItemId} size={f.FileSize}"));
+        : $"{l.Count} objects, left: " + string.Join(", ", left.Select(f => $"{f.Name} id={f.ItemId} size={f.Size}"));
 }, "afterUploadCancel");
 
 Step(".sdr folders with >=2 .mbs/.mbp files", () =>
 {
     var l = device.GetFileListing();
+    var sdrFolders = device.ListFolder(storageId, docsId)
+        .Where(f => f.IsFolder && f.Name.EndsWith(".sdr", StringComparison.OrdinalIgnoreCase))
+        .ToList();
+    summary.Add($"listFolder.documents.sdrFolders={sdrFolders.Count}");
     var sb = new StringBuilder();
-    foreach (var sdr in l.Where(f => f.Filetype == FileTypeEnum.Folder
-                                     && f.FileName.EndsWith(".sdr", StringComparison.OrdinalIgnoreCase)))
+    foreach (var sdr in sdrFolders)
     {
         var files = l.Where(f => f.ParentId == sdr.ItemId &&
-                                 (f.FileName.EndsWith(".mbs", StringComparison.OrdinalIgnoreCase)
-                                  || f.FileName.EndsWith(".mbp", StringComparison.OrdinalIgnoreCase))).ToList();
+                                 (f.Name.EndsWith(".mbs", StringComparison.OrdinalIgnoreCase)
+                                  || f.Name.EndsWith(".mbp", StringComparison.OrdinalIgnoreCase))).ToList();
         if (files.Count < 2)
             continue;
-        sb.AppendLine($"  {sdr.FileName}: " + string.Join("; ", files.Select(f => $"{f.FileName} size={f.FileSize} mod={Describe(f.ModificationDate)}")));
+        sb.AppendLine($"  {sdr.Name}: " + string.Join("; ", files.Select(f => $"{f.Name} size={f.Size} mod={Describe(f.ModificationDate)}")));
     }
     return sb.Length == 0 ? "none found" : Environment.NewLine + sb.ToString().TrimEnd();
 }, "sdr");
@@ -230,7 +234,7 @@ int Finish(int code)
     Step("Cleanup", () =>
     {
         var l = device.GetFileListing();
-        var ids = created.Concat(l.Where(f => f.ParentId == docsId && probeNames.Contains(f.FileName)).Select(f => f.ItemId))
+        var ids = created.Concat(l.Where(f => f.ParentId == docsId && probeNames.Contains(f.Name)).Select(f => f.ItemId))
             .Distinct().ToList();
         var failed = 0;
         foreach (var id in ids)
@@ -245,7 +249,7 @@ int Finish(int code)
                 Log($"  delete {id} failed: {e.Message}");
             }
         }
-        var left = device.GetFileListing().Count(f => f.ParentId == docsId && probeNames.Contains(f.FileName));
+        var left = device.GetFileListing().Count(f => f.ParentId == docsId && probeNames.Contains(f.Name));
         summary.Add($"cleanup.leftover={left}");
         return $"deleted {ids.Count - failed}/{ids.Count}, leftover probe files: {left}";
     });
@@ -273,8 +277,8 @@ uint Upload(string name, byte[] data, string key, Stopwatch external = null)
 
 long ModDate(string name)
 {
-    var f = device.GetFileListing().FirstOrDefault(x => x.ParentId == docsId && x.FileName == name);
-    return f.ItemId == 0 ? -1 : f.ModificationDate;
+    var f = device.GetFileListing().FirstOrDefault(x => x.ParentId == docsId && x.Name == name);
+    return f == null ? -1 : f.ModificationDate;
 }
 
 string Describe(long raw)
