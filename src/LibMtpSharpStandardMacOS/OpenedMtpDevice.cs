@@ -44,7 +44,8 @@ namespace LibMtpSharpStandardMacOS
         /// </summary>
         public void RefreshStorages()
         {
-            if (LibMtpLibrary.PopulateStorages(_mptDeviceStructPointer) < 0)
+            // 1 means only the storage ids were read, without the free space this refresh exists for.
+            if (LibMtpLibrary.PopulateStorages(_mptDeviceStructPointer) != 0)
                 throw CreateOperationException("Failed to read the storage list.");
         }
 
