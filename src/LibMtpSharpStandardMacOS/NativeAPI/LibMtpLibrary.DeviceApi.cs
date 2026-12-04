@@ -1,6 +1,5 @@
 ﻿using System;
 using System.Runtime.InteropServices;
-using System.Text;
 using LibMtpSharpStandardMacOS.Enums;
 using LibMtpSharpStandardMacOS.Structs;
 using LibMtpSharpStandardMacOS.Utils;
@@ -157,7 +156,7 @@ namespace LibMtpSharpStandardMacOS.NativeAPI
         private static extern int LIBMTP_Set_Friendlyname(IntPtr mtpDeviceStructPointer, byte[] friendlyName);
 
         public static int SetFriendlyName(IntPtr mtpDeviceStructPointer, string friendlyName) =>
-            LIBMTP_Set_Friendlyname(mtpDeviceStructPointer, Encoding.UTF8.GetBytes(friendlyName));
+            LIBMTP_Set_Friendlyname(mtpDeviceStructPointer, ToNullTerminatedUtf8(friendlyName));
 
         /// <summary>
         ///  This function retrieves the current battery level on the device.

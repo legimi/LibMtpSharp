@@ -18,7 +18,6 @@ namespace LibMtpSharpStandardMacOS
         private readonly IntPtr _mptDeviceStructPointer;
         private readonly bool _cached;
         private readonly uint _vendorId;
-        private readonly MemoryStream _memoryStream = new MemoryStream();
 
         public OpenedMtpDevice(ref RawDevice rawDevice, bool cached)
         {
@@ -38,6 +37,17 @@ namespace LibMtpSharpStandardMacOS
         private MtpDeviceStruct CurrentMtpDeviceStruct =>
             Marshal.PtrToStructure<MtpDeviceStruct>(_mptDeviceStructPointer);
 
+        /// <summary>
+        /// Re-reads the storage list from the device. libmtp fills it once at open and does not update the
+        /// free space afterwards, so call this before reading the free space from <see cref="GetStorages"/>.
+        /// </summary>
+        public void RefreshStorages()
+        {
+            // 1 means only the storage ids were read, without the free space this refresh exists for.
+            if (LibMtpLibrary.PopulateStorages(_mptDeviceStructPointer) != 0)
+                throw CreateOperationException("Failed to read the storage list.");
+        }
+
         public IEnumerable<DeviceStorageStruct> GetStorages()
         {
             var deviceStorage = Marshal.PtrToStructure<DeviceStorageStruct>(CurrentMtpDeviceStruct.storage);
@@ -54,7 +64,8 @@ namespace LibMtpSharpStandardMacOS
             if (_cached)
                 throw new ApplicationException(
                     "GetFolderContent cannot be called on cached device. Open device with cached: false");
-            using var fileList = new FileAndFolderList(_mptDeviceStructPointer, storageId,
+            using var fileList = new FileAndFolderList(_mptDeviceStructPointer,
+                storageId,
                 folderId ?? LibMtpLibrary.LibmtpFilesAndFoldersRoot);
             foreach (var file in fileList)
                 yield return file;
@@ -192,22 +203,172 @@ namespace LibMtpSharpStandardMacOS
 
         public byte[] GetFileToByteArray(uint fileId)
         {
-            LibMtpLibrary.GetFileToHandler(_mptDeviceStructPointer, fileId, PutFuncToGetFile, null);
-
-            var data = _memoryStream.ToArray();
-            _memoryStream.SetLength(0);
-            _memoryStream.Position = 0;
-            return data;
+            using var memoryStream = new MemoryStream();
+            var putFunc = CreatePutFunction(memoryStream, null, out _);
+            LibMtpLibrary.GetFileToHandler(_mptDeviceStructPointer, fileId, putFunc, null);
+            GC.KeepAlive(putFunc);
+            return memoryStream.ToArray();
         }
 
-        private ushort PutFuncToGetFile(IntPtr parameters, IntPtr priv, uint sendlen, IntPtr data, out uint putlen)
+        public byte[] GetPartialObject(uint objectId, ulong offset, uint maxBytes)
         {
-            var buffer = new byte[sendlen];
-            Marshal.Copy(data, buffer, 0, (int)sendlen);
-            _memoryStream.Write(buffer, 0, (int)sendlen);
+            var dataPointer = IntPtr.Zero;
+            uint size = 0;
+            var result = LibMtpLibrary.GetPartialObject(
+                _mptDeviceStructPointer,
+                objectId,
+                offset,
+                maxBytes,
+                ref dataPointer,
+                ref size);
+            try
+            {
+                if (result != 0)
+                    throw CreateOperationException($"Failed to read part of the object {objectId}.");
 
-            putlen = sendlen;
-            return 0;
+                if (dataPointer == IntPtr.Zero || size == 0)
+                    return Array.Empty<byte>();
+
+                var data = new byte[size];
+                Marshal.Copy(dataPointer, data, 0, (int)size);
+                return data;
+            }
+            finally
+            {
+                if (dataPointer != IntPtr.Zero)
+                {
+                    LibMtpLibrary.Free(dataPointer);
+                }
+            }
+        }
+
+        /// <summary>
+        /// Lists the direct children of a folder, folders included. Requires a device opened with cached: false.
+        /// </summary>
+        public IReadOnlyList<MtpObjectInfo> ListFolder(uint storageId, uint parentId)
+        {
+            // names are copied while the native list is still alive; it is destroyed when the enumeration ends
+            return GetFolderContent(storageId, parentId).Select(MtpObjectInfo.From).ToList();
+        }
+
+        public void GetFileToStream(uint fileId, Stream destination, Func<bool> isCancelled)
+        {
+            if (destination == null)
+                throw new ArgumentNullException(nameof(destination));
+
+            var putFunc = CreatePutFunction(destination, isCancelled, out var failure);
+            var result = LibMtpLibrary.GetFileToHandler(_mptDeviceStructPointer, fileId, putFunc, null);
+            GC.KeepAlive(putFunc);
+            if (result != 0)
+                throw CreateOperationException($"Failed to retrieve the file {fileId} from the device.", failure());
+        }
+
+        public uint SendFileFromStream(Stream source, string fileName, ulong size, uint storageId, uint parentId,
+            Func<bool> isCancelled)
+        {
+            if (source == null)
+                throw new ArgumentNullException(nameof(source));
+            if (string.IsNullOrWhiteSpace(fileName))
+                throw new ArgumentException(nameof(fileName));
+
+            var fileStruct = new FileStruct
+            {
+                FileName = fileName,
+                FileSize = size,
+                Filetype = FileTypeEnum.Unknown,
+                ParentId = parentId,
+                StorageId = storageId
+            };
+
+            var failure = Option.None<Exception>();
+            var buffer = new byte[64 * 1024];
+            MtpDataGetFunction getFunc = (IntPtr parameters, IntPtr priv, uint wantlen, IntPtr data, out uint gotlen) =>
+            {
+                gotlen = 0;
+                try
+                {
+                    if (isCancelled != null && isCancelled())
+                        return (ushort)HandlerReturn.Cancel;
+
+                    var toRead = (int)Math.Min(wantlen, (uint)buffer.Length);
+                    var read = source.Read(buffer, 0, toRead);
+                    if (read <= 0)
+                    {
+                        failure = Option.Some<Exception>(new EndOfStreamException("The source stream ended before the declared size."));
+                        return (ushort)HandlerReturn.Error;
+                    }
+
+                    Marshal.Copy(buffer, 0, data, read);
+                    gotlen = (uint)read;
+                    return (ushort)HandlerReturn.Ok;
+                }
+                catch (Exception e)
+                {
+                    failure = e.Some();
+                    return (ushort)HandlerReturn.Error;
+                }
+            };
+
+            try
+            {
+                var result = LibMtpLibrary.SendFileFromHandler(_mptDeviceStructPointer, getFunc, ref fileStruct);
+                GC.KeepAlive(getFunc);
+                if (result != 0)
+                    throw CreateOperationException($"Failed to send the file {fileName} to the device.", failure);
+                return fileStruct.ItemId;
+            }
+            finally
+            {
+                if (fileStruct.FileNamePtr != IntPtr.Zero)
+                {
+                    Marshal.FreeHGlobal(fileStruct.FileNamePtr);
+                }
+            }
+        }
+
+        private static MtpDataPutFunction CreatePutFunction(Stream destination, Func<bool>? isCancelled,
+            out Func<Option<Exception>> failure)
+        {
+            var error = Option.None<Exception>();
+            failure = () => error;
+            var buffer = new byte[64 * 1024];
+            return (IntPtr parameters, IntPtr priv, uint sendlen, IntPtr data, out uint putlen) =>
+            {
+                putlen = 0;
+                try
+                {
+                    if (isCancelled != null && isCancelled())
+                        return (ushort)HandlerReturn.Cancel;
+
+                    var offset = 0;
+                    while (offset < sendlen)
+                    {
+                        var count = (int)Math.Min(sendlen - (uint)offset, (uint)buffer.Length);
+                        Marshal.Copy(data + offset, buffer, 0, count);
+                        destination.Write(buffer, 0, count);
+                        offset += count;
+                    }
+
+                    putlen = sendlen;
+                    return (ushort)HandlerReturn.Ok;
+                }
+                catch (Exception e)
+                {
+                    error = e.Some();
+                    return (ushort)HandlerReturn.Error;
+                }
+            };
+        }
+
+        private MtpOperationException CreateOperationException(string message) =>
+            CreateOperationException(message, Option.None<Exception>());
+
+        private MtpOperationException CreateOperationException(string message, Option<Exception> inner)
+        {
+            var errorStack = LibMtpLibrary.TakeErrorStack(_mptDeviceStructPointer);
+            return inner.Match(
+                e => new MtpOperationException(message, errorStack, e),
+                () => new MtpOperationException(message, errorStack));
         }
 
         public void Dispose()
