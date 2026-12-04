@@ -8,7 +8,6 @@ using LibMtpSharpStandardMacOS.Exceptions;
 using LibMtpSharpStandardMacOS.Lists;
 using LibMtpSharpStandardMacOS.NativeAPI;
 using LibMtpSharpStandardMacOS.Structs;
-using LibMtpSharpStandardMacOS.Utils;
 using Optional;
 
 namespace LibMtpSharpStandardMacOS

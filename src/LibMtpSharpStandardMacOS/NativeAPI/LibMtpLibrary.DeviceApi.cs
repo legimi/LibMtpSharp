@@ -1,6 +1,5 @@
 ﻿using System;
 using System.Runtime.InteropServices;
-using System.Text;
 using LibMtpSharpStandardMacOS.Enums;
 using LibMtpSharpStandardMacOS.Structs;
 using LibMtpSharpStandardMacOS.Utils;
