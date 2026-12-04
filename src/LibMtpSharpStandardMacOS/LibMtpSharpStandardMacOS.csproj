@@ -15,17 +15,11 @@
 
   <ItemGroup>
     <EmbeddedResource Update="MTPZ.resx">
-      <Generator>ResXFileCodeGenerator</Generator>
-      <LastGenOutput>MTPZ.Designer.cs</LastGenOutput>
+      <StronglyTypedLanguage>C#</StronglyTypedLanguage>
+      <StronglyTypedNamespace>LibMtpSharpStandardMacOS</StronglyTypedNamespace>
+      <StronglyTypedClassName>MTPZ</StronglyTypedClassName>
+      <StronglyTypedFileName>$(IntermediateOutputPath)MTPZ.Designer.cs</StronglyTypedFileName>
     </EmbeddedResource>
-  </ItemGroup>
-
-  <ItemGroup>
-    <Compile Update="MTPZ.Designer.cs">
-      <DesignTime>True</DesignTime>
-      <AutoGen>True</AutoGen>
-      <DependentUpon>MTPZ.resx</DependentUpon>
-    </Compile>
   </ItemGroup>
 
   <ItemGroup>
