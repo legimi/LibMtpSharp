@@ -210,9 +210,6 @@ namespace LibMtpSharpStandardMacOS
             return memoryStream.ToArray();
         }
 
-        public bool CheckCapability(DeviceCapability capability) =>
-            LibMtpLibrary.CheckCapability(_mptDeviceStructPointer, capability);
-
         public byte[] GetPartialObject(uint objectId, ulong offset, uint maxBytes)
         {
             var dataPointer = IntPtr.Zero;
@@ -236,67 +233,6 @@ namespace LibMtpSharpStandardMacOS
                 if (dataPointer != IntPtr.Zero)
                     LibMtpLibrary.Free(dataPointer);
             }
-        }
-
-        public void SendPartialObject(uint objectId, ulong offset, byte[] data)
-        {
-            if (data == null)
-                throw new ArgumentNullException(nameof(data));
-
-            if (LibMtpLibrary.SendPartialObject(_mptDeviceStructPointer, objectId, offset, data) != 0)
-                throw CreateOperationException($"Failed to write part of the object {objectId}.");
-        }
-
-        public void SetFileName(uint objectId, string newName)
-        {
-            if (string.IsNullOrWhiteSpace(newName))
-                throw new ArgumentException(nameof(newName));
-
-            var filePointer = LibMtpLibrary.GetFileMetadata(_mptDeviceStructPointer, objectId);
-            if (filePointer == IntPtr.Zero)
-                throw CreateOperationException($"Failed to read metadata of the object {objectId}.");
-
-            try
-            {
-                if (LibMtpLibrary.SetFileName(_mptDeviceStructPointer, filePointer, newName) != 0)
-                    throw CreateOperationException($"Failed to rename the object {objectId}.");
-            }
-            finally
-            {
-                LibMtpLibrary.DestroyFile(filePointer);
-            }
-        }
-
-        /// <summary>
-        /// Lists every file on the device. libmtp never returns folders here; use <see cref="ListFolder"/> for them.
-        /// </summary>
-        public IReadOnlyList<MtpObjectInfo> GetFileListing()
-        {
-            var listPointer = LibMtpLibrary.GetFilelistingWithCallback(_mptDeviceStructPointer, null);
-            var result = new List<MtpObjectInfo>();
-            var current = listPointer;
-            try
-            {
-                while (current != IntPtr.Zero)
-                {
-                    var file = Marshal.PtrToStructure<FileStruct>(current);
-                    // the name is copied into a managed string before DestroyFile frees it below
-                    result.Add(MtpObjectInfo.From(file));
-                    current = file.next;
-                }
-            }
-            finally
-            {
-                var toFree = listPointer;
-                while (toFree != IntPtr.Zero)
-                {
-                    var next = Marshal.PtrToStructure<FileStruct>(toFree).next;
-                    LibMtpLibrary.DestroyFile(toFree);
-                    toFree = next;
-                }
-            }
-
-            return result;
         }
 
         /// <summary>

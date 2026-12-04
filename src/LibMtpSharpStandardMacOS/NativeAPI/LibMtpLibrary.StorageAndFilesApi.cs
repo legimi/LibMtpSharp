@@ -2,7 +2,6 @@
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
 using System.Text;
-using LibMtpSharpStandardMacOS.Enums;
 using LibMtpSharpStandardMacOS.Structs;
 using LibMtpSharpStandardMacOS.Utils;
 using Optional;
@@ -244,36 +243,12 @@ namespace LibMtpSharpStandardMacOS.NativeAPI
             LIBMTP_Send_File_From_Handler(device, getFunc, IntPtr.Zero, ref fileData, null, IntPtr.Zero);
 
         [DllImport(LibMtpName, CallingConvention = CallingConvention.Cdecl)]
-        private static extern int LIBMTP_Check_Capability(IntPtr device, int capability);
-
-        public static bool CheckCapability(IntPtr device, DeviceCapability capability) =>
-            LIBMTP_Check_Capability(device, (int)capability) != 0;
-
-        [DllImport(LibMtpName, CallingConvention = CallingConvention.Cdecl)]
         private static extern int LIBMTP_GetPartialObject(IntPtr device, uint id, ulong offset, uint maxBytes,
             ref IntPtr data, ref uint size);
 
         public static int GetPartialObject(IntPtr device, uint id, ulong offset, uint maxBytes, ref IntPtr data,
             ref uint size) =>
             LIBMTP_GetPartialObject(device, id, offset, maxBytes, ref data, ref size);
-
-        [DllImport(LibMtpName, CallingConvention = CallingConvention.Cdecl)]
-        private static extern int LIBMTP_SendPartialObject(IntPtr device, uint id, ulong offset, byte[] data,
-            uint size);
-
-        public static int SendPartialObject(IntPtr device, uint id, ulong offset, byte[] data) =>
-            LIBMTP_SendPartialObject(device, id, offset, data, (uint)data.Length);
-
-        [DllImport(LibMtpName, CallingConvention = CallingConvention.Cdecl)]
-        private static extern IntPtr LIBMTP_Get_Filemetadata(IntPtr device, uint fileId);
-
-        public static IntPtr GetFileMetadata(IntPtr device, uint fileId) => LIBMTP_Get_Filemetadata(device, fileId);
-
-        [DllImport(LibMtpName, CallingConvention = CallingConvention.Cdecl)]
-        private static extern int LIBMTP_Set_File_Name(IntPtr device, IntPtr file, byte[] newName);
-
-        public static int SetFileName(IntPtr device, IntPtr filePointer, string newName) =>
-            LIBMTP_Set_File_Name(device, filePointer, ToNullTerminatedUtf8(newName));
 
         [DllImport(LibMtpName, CallingConvention = CallingConvention.Cdecl)]
         private static extern IntPtr LIBMTP_Get_Errorstack(IntPtr device);
