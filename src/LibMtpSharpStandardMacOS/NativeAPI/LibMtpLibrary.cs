@@ -82,7 +82,7 @@ namespace LibMtpSharpStandardMacOS.NativeAPI
             }
         }
 
-        internal static byte[] ToNullTerminatedUtf8(string value)
+        private static byte[] ToNullTerminatedUtf8(string value)
         {
             var bytes = new byte[Encoding.UTF8.GetByteCount(value) + 1];
             Encoding.UTF8.GetBytes(value, 0, value.Length, bytes, 0);
