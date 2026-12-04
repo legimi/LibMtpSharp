@@ -64,7 +64,8 @@ namespace LibMtpSharpStandardMacOS
             if (_cached)
                 throw new ApplicationException(
                     "GetFolderContent cannot be called on cached device. Open device with cached: false");
-            using var fileList = new FileAndFolderList(_mptDeviceStructPointer, storageId,
+            using var fileList = new FileAndFolderList(_mptDeviceStructPointer,
+                storageId,
                 folderId ?? LibMtpLibrary.LibmtpFilesAndFoldersRoot);
             foreach (var file in fileList)
                 yield return file;
@@ -213,15 +214,20 @@ namespace LibMtpSharpStandardMacOS
         {
             var dataPointer = IntPtr.Zero;
             uint size = 0;
-            var result = LibMtpLibrary.GetPartialObject(_mptDeviceStructPointer, objectId, offset, maxBytes,
-                ref dataPointer, ref size);
+            var result = LibMtpLibrary.GetPartialObject(
+                _mptDeviceStructPointer,
+                objectId,
+                offset,
+                maxBytes,
+                ref dataPointer,
+                ref size);
             try
             {
                 if (result != 0)
                     throw CreateOperationException($"Failed to read part of the object {objectId}.");
 
                 if (dataPointer == IntPtr.Zero || size == 0)
-                    return new byte[0];
+                    return Array.Empty<byte>();
 
                 var data = new byte[size];
                 Marshal.Copy(dataPointer, data, 0, (int)size);
@@ -230,7 +236,9 @@ namespace LibMtpSharpStandardMacOS
             finally
             {
                 if (dataPointer != IntPtr.Zero)
+                {
                     LibMtpLibrary.Free(dataPointer);
+                }
             }
         }
 
@@ -239,11 +247,8 @@ namespace LibMtpSharpStandardMacOS
         /// </summary>
         public IReadOnlyList<MtpObjectInfo> ListFolder(uint storageId, uint parentId)
         {
-            var result = new List<MtpObjectInfo>();
             // names are copied while the native list is still alive; it is destroyed when the enumeration ends
-            foreach (var item in GetFolderContent(storageId, parentId))
-                result.Add(MtpObjectInfo.From(item));
-            return result;
+            return GetFolderContent(storageId, parentId).Select(MtpObjectInfo.From).ToList();
         }
 
         public void GetFileToStream(uint fileId, Stream destination, Func<bool> isCancelled)
@@ -275,7 +280,7 @@ namespace LibMtpSharpStandardMacOS
                 StorageId = storageId
             };
 
-            Exception? failure = null;
+            var failure = Option.None<Exception>();
             var buffer = new byte[64 * 1024];
             MtpDataGetFunction getFunc = (IntPtr parameters, IntPtr priv, uint wantlen, IntPtr data, out uint gotlen) =>
             {
@@ -289,7 +294,7 @@ namespace LibMtpSharpStandardMacOS
                     var read = source.Read(buffer, 0, toRead);
                     if (read <= 0)
                     {
-                        failure = new EndOfStreamException("The source stream ended before the declared size.");
+                        failure = Option.Some<Exception>(new EndOfStreamException("The source stream ended before the declared size."));
                         return (ushort)HandlerReturn.Error;
                     }
 
@@ -299,7 +304,7 @@ namespace LibMtpSharpStandardMacOS
                 }
                 catch (Exception e)
                 {
-                    failure = e;
+                    failure = e.Some();
                     return (ushort)HandlerReturn.Error;
                 }
             };
@@ -315,16 +320,18 @@ namespace LibMtpSharpStandardMacOS
             finally
             {
                 if (fileStruct.FileNamePtr != IntPtr.Zero)
+                {
                     Marshal.FreeHGlobal(fileStruct.FileNamePtr);
+                }
             }
         }
 
         private static MtpDataPutFunction CreatePutFunction(Stream destination, Func<bool>? isCancelled,
-            out Func<Exception?> failure)
+            out Func<Option<Exception>> failure)
         {
-            Exception? error = null;
+            var error = Option.None<Exception>();
             failure = () => error;
-            byte[] buffer = new byte[64 * 1024];
+            var buffer = new byte[64 * 1024];
             return (IntPtr parameters, IntPtr priv, uint sendlen, IntPtr data, out uint putlen) =>
             {
                 putlen = 0;
@@ -347,14 +354,22 @@ namespace LibMtpSharpStandardMacOS
                 }
                 catch (Exception e)
                 {
-                    error = e;
+                    error = e.Some();
                     return (ushort)HandlerReturn.Error;
                 }
             };
         }
 
-        private MtpOperationException CreateOperationException(string message, Exception? inner = null) =>
-            new MtpOperationException(message, LibMtpLibrary.TakeErrorStack(_mptDeviceStructPointer), inner);
+        private MtpOperationException CreateOperationException(string message) =>
+            CreateOperationException(message, Option.None<Exception>());
+
+        private MtpOperationException CreateOperationException(string message, Option<Exception> inner)
+        {
+            var errorStack = LibMtpLibrary.TakeErrorStack(_mptDeviceStructPointer);
+            return inner.Match(
+                e => new MtpOperationException(message, errorStack, e),
+                () => new MtpOperationException(message, errorStack));
+        }
 
         public void Dispose()
         {
