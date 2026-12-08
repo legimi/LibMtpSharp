@@ -9,7 +9,6 @@
     <Description>The wrapper of LibMtp library for .Net Standard with MacOS dependencies</Description>
     <Copyright>Copyright © 2023 Legimi</Copyright>
     <PackageReleaseNotes>Added partial read, folder listing, stream transfer and storage refresh bindings; works with libmtp builds without LIBMTP_Free or MTPZ; fixed string marshalling and file type size</PackageReleaseNotes>
-    <GeneratePackageOnBuild>true</GeneratePackageOnBuild>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
 

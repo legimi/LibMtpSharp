@@ -35,6 +35,7 @@ Missing tarballs are downloaded to `<dir>/src` and their checksums verified; the
 Requires Xcode command line tools and `pkg-config` (Homebrew).
 
 For our purpose, we are using only `LibMtpSharpStandardMacOS`.
+Pack it with `dotnet pack src/LibMtpSharpStandardMacOS -c Release -o <dir>`.
 
 # Using install_name_tool and otool in macOS
 
