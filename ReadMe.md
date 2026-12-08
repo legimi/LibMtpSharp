@@ -8,6 +8,7 @@ original project used.
 
 This fork publishes only `LibMtpSharpStandardMacOS` (.NET Standard 2.0, macOS). It contains the managed wrapper only;
 the application ships the native libraries itself.
+`src/LibMtpSharp` is the original net6 wrapper, kept from upstream but not published.
 
 ## Native libraries (macOS)
 
