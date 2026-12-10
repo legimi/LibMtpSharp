@@ -77,6 +77,18 @@ namespace LibMtpSharpStandardMacOS.NativeAPI
         public static IntPtr GetParentContent(IntPtr mtpDeviceStructPointer, uint storageId, uint parentId) =>
             LIBMTP_Get_Files_And_Folders(mtpDeviceStructPointer, storageId, parentId);
 
+        [DllImport(LibMtpName, CallingConvention = CallingConvention.Cdecl)]
+        private static extern int LIBMTP_Get_Children(IntPtr mtpDeviceStructPointer, uint storageId, uint parentId,
+            out IntPtr children);
+
+        public static int GetChildrenCount(IntPtr mtpDeviceStructPointer, uint storageId, uint parentId)
+        {
+            var count = LIBMTP_Get_Children(mtpDeviceStructPointer, storageId, parentId, out var children);
+            if (count > 0 && children != IntPtr.Zero)
+                Free(children);
+            return count;
+        }
+
         /// <summary>
         /// This create a folder on the current MTP device. The PTP name for a folder is "association".
         /// The PTP/MTP devices does not have an internal "folder" concept really, it contains a flat list of all files

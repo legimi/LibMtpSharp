@@ -332,6 +332,7 @@ namespace LibMtpSharpStandardMacOS
                     var message = $"Failed to send the file {fileName} to the device.";
                     var errorStack = LibMtpLibrary.TakeErrorStack(_mptDeviceStructPointer);
                     var objectId = fileStruct.ItemId == 0 ? Option.None<uint>() : fileStruct.ItemId.Some();
+                    ResyncAfterFailedSend(storageId, parentId);
                     throw failure.Match(
                         e => new SendFileException(message, errorStack, objectId, e),
                         () => new SendFileException(message, errorStack, objectId));
@@ -346,6 +347,15 @@ namespace LibMtpSharpStandardMacOS
                     Marshal.FreeHGlobal(fileStruct.FileNamePtr);
                 }
             }
+        }
+
+        // After a failed send the Kindle (0x9981) answers the next request with a stale response, so that
+        // request fails with "PTP Data Expected" (0x02FE). One cheap throwaway request absorbs it; its result
+        // and errors are ignored.
+        private void ResyncAfterFailedSend(uint storageId, uint parentId)
+        {
+            LibMtpLibrary.GetChildrenCount(_mptDeviceStructPointer, storageId, parentId);
+            LibMtpLibrary.TakeErrorStack(_mptDeviceStructPointer);
         }
 
         private static MtpDataPutFunction CreatePutFunction(Stream destination, Func<bool>? isCancelled,
