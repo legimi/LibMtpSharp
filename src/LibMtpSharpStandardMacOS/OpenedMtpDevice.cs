@@ -291,6 +291,8 @@ namespace LibMtpSharpStandardMacOS
                 StorageId = storageId
             };
 
+            // Failures return Cancel rather than Error: only Cancel makes libmtp send the PTP cancel request,
+            // and without it the device is left mid-transaction. The failure itself is kept for the exception.
             var failure = Option.None<Exception>();
             var buffer = new byte[64 * 1024];
             MtpDataGetFunction getFunc = (IntPtr parameters, IntPtr priv, uint wantlen, IntPtr data, out uint gotlen) =>
@@ -306,7 +308,7 @@ namespace LibMtpSharpStandardMacOS
                     if (read <= 0)
                     {
                         failure = Option.Some<Exception>(new EndOfStreamException("The source stream ended before the declared size."));
-                        return (ushort)HandlerReturn.Error;
+                        return (ushort)HandlerReturn.Cancel;
                     }
 
                     Marshal.Copy(buffer, 0, data, read);
@@ -316,7 +318,7 @@ namespace LibMtpSharpStandardMacOS
                 catch (Exception e)
                 {
                     failure = e.Some();
-                    return (ushort)HandlerReturn.Error;
+                    return (ushort)HandlerReturn.Cancel;
                 }
             };
 
@@ -340,6 +342,7 @@ namespace LibMtpSharpStandardMacOS
         private static MtpDataPutFunction CreatePutFunction(Stream destination, Func<bool>? isCancelled,
             out Func<Option<Exception>> failure)
         {
+            // Cancel rather than Error on a failure, for the same reason as in SendFileFromStream.
             var error = Option.None<Exception>();
             failure = () => error;
             var buffer = new byte[64 * 1024];
@@ -366,7 +369,7 @@ namespace LibMtpSharpStandardMacOS
                 catch (Exception e)
                 {
                     error = e.Some();
-                    return (ushort)HandlerReturn.Error;
+                    return (ushort)HandlerReturn.Cancel;
                 }
             };
         }
