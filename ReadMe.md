@@ -13,39 +13,32 @@ You can see all the packages and differences in the table below:
 | Package name                                | Latest Version | Content                                                                                                                | Usage Instructions                                                          |
 |---------------------------------------------|----------------|------------------------------------------------------------------------------------------------------------------------|-----------------------------------------------------------------------------|
 | LibMtpSharp                                 | 0.1.3          | Contains the wrapper managed code. API coverage is limited and will improve in future versions.                        | Main package with logic. Required to be able to use libmpt                  |
-| LibMtpSharpStandardMacOS                    | 0.1.12         | Contains the wrapper managed code with MacOS dependencies for .Net standard                                            | Main package with logic for .Net standard when you target MacOS             |
+| LibMtpSharpStandardMacOS                    | 0.1.13         | Contains the wrapper managed code with MacOS dependencies for .Net standard                                            | Main package with logic for .Net standard when you target MacOS             |
 | LibMtpSharp.Native.Linux                    | 1.1.20-beta    | Linux native Libmtp library with custom improvements built for x64                                                     | Use if you target linux and instruct the user how to install dependencies   |
 | LibMtpSharp.Native.Linux.WithDependencies   | 1.1.20-beta    | Linux native dependencies built for x64 and references LibMtpSharp.Native.Linux package.                               | Use if you target linux and don't want user to manage dependencies          |
-| LibMtpSharp.Native.MacOS                    | 1.1.20-beta    | MacOS native Libmtp library with custom improvements built for x64 (not sure if will work on M1)                       | Use if you target MacOS and instruct the user how to install dependencies   |
-| LibMtpSharp.Native.MacOS.WithDependencies   | 1.1.20-beta    | MacOS native dependencies built for x64 (not sure if will work on M1) and references LibMtpSharp.Native.MacOS package. | Use if you target MacOS and don't want user to manage dependencies          |
 | LibMtpSharp.Native.Windows                  | 1.1.20-beta    | Windows native Libmtp library with custom improvements built for x64                                                   | Use if you target Windows and instruct the user how to install dependencies |
 | LibMtpSharp.Native.Windows.WithDependencies | 1.1.20-beta    | Windows native dependencies built for x64 and references LibMtpSharp.Native.Windows package.                           | Use if you target Windows and don't want user to manage dependencies        |
 
 The dependencies package include following libraries: libgcrypt, libgpg-error, libiconv, libcharset and libusb.
 
-## How to compile this project?
+LibMtpSharpStandardMacOS 0.1.13 maps the structs of the official libmtp 1.1.23 built by `lib/MacOS/build-libmtp.sh`,
+not those of the fork used by the native packages above.
 
-Requirements: homebrew, correctly configured Xcode command line tools, dotnet 6.0.x, wget
+## How to build the macOS native libraries?
 
-Compilation of libmtp with dependencies (assuming that `LibMtpSharp` is located in `~/LibMtpSharp` path):
-
-```
-cd ~
-git clone https://github.com/legimi/LibMtpSharp
-cd LibMtpSharp/lib/MacOS
-chmod +x buildNativeLibs.sh
-mkdir input
-cd input
-./../buildNativeLibs.sh ~/LibMtpSharp/lib ~/LibMtpSharp/lib/MacOS/output
-```
-
-Building LibMtpSharp.Native.MacOS.WithDependencies:
+`lib/MacOS/build-libmtp.sh` builds libusb 1.0.30 and libmtp 1.1.23 (official releases, MTPZ disabled) as universal
+(x86_64 + arm64) dylibs for macOS 12+, with `@loader_path` install names. They are not packaged; the application
+bundles `libmtp.9.dylib` and `libusb-1.0.0.dylib` itself.
 
 ```
-cd ../../..
-dotnet build ./lib/MacOS/LibMtpSharp.Native.MacOS.WithDependencies/LibMtpSharp.Native.MacOS.WithDependencies.csproj
+bash lib/MacOS/build-libmtp.sh <dir>
 ```
+
+Missing tarballs are downloaded to `<dir>/src` and their checksums verified; the dylibs land in `<dir>/out/universal`.
+Requires Xcode command line tools and `pkg-config` (Homebrew).
+
 For our purpose, we are using only `LibMtpSharpStandardMacOS`.
+Pack it with `dotnet pack src/LibMtpSharpStandardMacOS -c Release -o <dir>`.
 
 # Using install_name_tool and otool in macOS
 

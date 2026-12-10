@@ -36,15 +36,10 @@ namespace LibMtpSharpStandardMacOS.Structs
         /// </summary>
         public uint DeviceFlags;
 
-        /// <summary>
-        /// Product ID for this device
-        /// </summary>
-        public ushort DeviceBcd;
-
         public Option<string> Vendor => MarshalUtils.PtrToStringUTF8(VendorPtr);
 
         public Option<string> Product => MarshalUtils.PtrToStringUTF8(ProductPtr);
 
-        public override string ToString() => $"(VID={VendorId:X}, PID={ProductId:X}, REV={DeviceBcd:X})";
+        public override string ToString() => $"(VID={VendorId:X}, PID={ProductId:X})";
     }
 }

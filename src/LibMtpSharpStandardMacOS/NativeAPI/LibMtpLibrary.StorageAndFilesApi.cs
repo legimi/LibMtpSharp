@@ -1,7 +1,9 @@
 ﻿using System;
+using System.Collections.Generic;
 using System.Runtime.InteropServices;
-using System.Text;
 using LibMtpSharpStandardMacOS.Structs;
+using LibMtpSharpStandardMacOS.Utils;
+using Optional;
 
 namespace LibMtpSharpStandardMacOS.NativeAPI
 {
@@ -75,6 +77,18 @@ namespace LibMtpSharpStandardMacOS.NativeAPI
         public static IntPtr GetParentContent(IntPtr mtpDeviceStructPointer, uint storageId, uint parentId) =>
             LIBMTP_Get_Files_And_Folders(mtpDeviceStructPointer, storageId, parentId);
 
+        [DllImport(LibMtpName, CallingConvention = CallingConvention.Cdecl)]
+        private static extern int LIBMTP_Get_Children(IntPtr mtpDeviceStructPointer, uint storageId, uint parentId,
+            out IntPtr children);
+
+        public static int GetChildrenCount(IntPtr mtpDeviceStructPointer, uint storageId, uint parentId)
+        {
+            var count = LIBMTP_Get_Children(mtpDeviceStructPointer, storageId, parentId, out var children);
+            if (count > 0 && children != IntPtr.Zero)
+                Free(children);
+            return count;
+        }
+
         /// <summary>
         /// This create a folder on the current MTP device. The PTP name for a folder is "association".
         /// The PTP/MTP devices does not have an internal "folder" concept really, it contains a flat list of all files
@@ -96,7 +110,7 @@ namespace LibMtpSharpStandardMacOS.NativeAPI
             uint storageId);
 
         public static uint CreateFolder(IntPtr mtpDeviceStructPointer, string name, uint parentId, uint storageId) =>
-            LIBMTP_Create_Folder(mtpDeviceStructPointer, Encoding.UTF8.GetBytes(name), parentId, storageId);
+            LIBMTP_Create_Folder(mtpDeviceStructPointer, ToNullTerminatedUtf8(name), parentId, storageId);
 
         [DllImport(LibMtpName, CallingConvention = CallingConvention.Cdecl)]
         private static extern int LIBMTP_Send_File_From_File(IntPtr device,
@@ -107,7 +121,7 @@ namespace LibMtpSharpStandardMacOS.NativeAPI
 
         public static int SendFile(IntPtr device, string path, ref FileStruct fileData, ProgressFunction? callback,
             IntPtr data) =>
-            LIBMTP_Send_File_From_File(device, Encoding.UTF8.GetBytes(path), ref fileData, callback, data);
+            LIBMTP_Send_File_From_File(device, ToNullTerminatedUtf8(path), ref fileData, callback, data);
 
         /// <summary>
         /// This destroys a file metadata structure and deallocates the memory used by it, including any strings.
@@ -210,7 +224,7 @@ namespace LibMtpSharpStandardMacOS.NativeAPI
             IntPtr data);
 
         public static int GetFileToFile(IntPtr device, uint id, string filePath, ProgressFunction? progressCallback) =>
-            LIBMTP_Get_File_To_File(device, id, Encoding.UTF8.GetBytes(filePath), progressCallback, IntPtr.Zero);
+            LIBMTP_Get_File_To_File(device, id, ToNullTerminatedUtf8(filePath), progressCallback, IntPtr.Zero);
 
         /// <summary>
         /// This gets a file off the device and calls put_func with chunks of data
@@ -231,5 +245,49 @@ namespace LibMtpSharpStandardMacOS.NativeAPI
         public static int GetFileToHandler(IntPtr device, uint id, MtpDataPutFunction putFunc,
             ProgressFunction? callback) =>
             LIBMTP_Get_File_To_Handler(device, id, putFunc, IntPtr.Zero, callback, IntPtr.Zero);
+
+        [DllImport(LibMtpName, CallingConvention = CallingConvention.Cdecl)]
+        private static extern int LIBMTP_Send_File_From_Handler(IntPtr device, MtpDataGetFunction getFunc,
+            IntPtr priv, ref FileStruct filedata, ProgressFunction? callback, IntPtr data);
+
+        public static int SendFileFromHandler(IntPtr device, MtpDataGetFunction getFunc, ref FileStruct fileData) =>
+            LIBMTP_Send_File_From_Handler(device, getFunc, IntPtr.Zero, ref fileData, null, IntPtr.Zero);
+
+        [DllImport(LibMtpName, CallingConvention = CallingConvention.Cdecl)]
+        private static extern int LIBMTP_GetPartialObject(IntPtr device, uint id, ulong offset, uint maxBytes,
+            ref IntPtr data, ref uint size);
+
+        public static int GetPartialObject(IntPtr device, uint id, ulong offset, uint maxBytes, ref IntPtr data,
+            ref uint size) =>
+            LIBMTP_GetPartialObject(device, id, offset, maxBytes, ref data, ref size);
+
+        [DllImport(LibMtpName, CallingConvention = CallingConvention.Cdecl)]
+        private static extern IntPtr LIBMTP_Get_Errorstack(IntPtr device);
+
+        [DllImport(LibMtpName, CallingConvention = CallingConvention.Cdecl)]
+        private static extern void LIBMTP_Clear_Errorstack(IntPtr device);
+
+        public static IReadOnlyList<string> TakeErrorStack(IntPtr device)
+        {
+            var result = new List<string>();
+            var current = LIBMTP_Get_Errorstack(device);
+            while (current != IntPtr.Zero)
+            {
+                var item = Marshal.PtrToStructure<ErrorStackItem>(current);
+                result.Add(MarshalUtils.PtrToStringUTF8(item.ErrorText).ValueOr(string.Empty));
+                current = item.Next;
+            }
+
+            LIBMTP_Clear_Errorstack(device);
+            return result;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct ErrorStackItem
+        {
+            public int ErrorNumber;
+            public IntPtr ErrorText;
+            public IntPtr Next;
+        }
     }
 }

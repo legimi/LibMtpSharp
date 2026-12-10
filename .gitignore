@@ -11,3 +11,5 @@
 lib/**/input
 lib/**/output
 lib/packages
+# NuGet packages produced by the native library projects
+/packages/

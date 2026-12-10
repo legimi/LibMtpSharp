@@ -81,44 +81,6 @@ jobs:
         path: ./packages/
     - name: Run test
       run: dotnet run --project ./test/LibMtpSharp.Native.Test.Linux/LibMtpSharp.Native.Test.Linux.csproj
-  build_package_macos:
-    name: Build macOS nuget packages
-    runs-on: macos-latest
-    steps:
-      - uses: actions/checkout@v2
-      - name: Make input folder
-        run: mkdir lib/MacOS/input
-      - name: Build native libraries
-        run: sh ./../buildNativeLibs.sh ${GITHUB_WORKSPACE}/lib ${GITHUB_WORKSPACE}/lib/MacOS/output
-        working-directory: lib/MacOS/input
-      - name: Setup .NET
-        uses: actions/setup-dotnet@v1
-        with:
-          dotnet-version: 6.0.x
-      - name: Build
-        run: dotnet build ./lib/MacOS/LibMtpSharp.Native.MacOS.WithDependencies/LibMtpSharp.Native.MacOS.WithDependencies.csproj
-      - name: Upload a Build Artifact
-        uses: actions/upload-artifact@v2.3.1
-        with:
-          name: macos_packages
-          path: ./packages/LibMtpSharp.Native.MacOS.*.nupkg
-  test_package_macos:
-    name: Test macOS nuget packages
-    runs-on: macos-latest
-    needs: build_package_macos
-    steps:
-      - uses: actions/checkout@v2
-      - name: Setup .NET
-        uses: actions/setup-dotnet@v1
-        with:
-          dotnet-version: 6.0.x
-      - name: Download MacOS packages
-        uses: actions/download-artifact@v2
-        with:
-          name: macos_packages
-          path: ./packages/
-      - name: Run test
-        run: dotnet run --project ./test/LibMtpSharp.Native.Test.MacOS/LibMtpSharp.Native.Test.MacOS.csproj
   build_managed_package:
     name: Build shared managed package
     runs-on: ubuntu-latest
@@ -140,7 +102,7 @@ jobs:
   publish_packages:
     name: Publish Nuget packages
     runs-on: ubuntu-latest
-    needs: [test_package_windows, test_package_linux, test_package_macos, build_managed_package]
+    needs: [test_package_windows, test_package_linux, build_managed_package]
     steps:
       - name: Setup .NET
         uses: actions/setup-dotnet@v1
@@ -155,11 +117,6 @@ jobs:
         uses: actions/download-artifact@v2
         with:
           name: windows_packages
-          path: ./packages/
-      - name: Download macOS packages
-        uses: actions/download-artifact@v2
-        with:
-          name: macos_packages
           path: ./packages/
       - name: Download shared packages
         uses: actions/download-artifact@v2

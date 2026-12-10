@@ -3,29 +3,22 @@
   <PropertyGroup>
     <TargetFramework>netstandard2.0</TargetFramework>
     <LangVersion>9</LangVersion>
-    <Version>0.1.12</Version>
+    <Version>0.1.13</Version>
     <Title>LibMtpSharpStandardMacOS</Title>
     <Authors>Alexandr Shevchenko Legimi</Authors>
     <Description>The wrapper of LibMtp library for .Net Standard with MacOS dependencies</Description>
     <Copyright>Copyright © 2023 Legimi</Copyright>
-    <PackageReleaseNotes>Added support for detecting the connection and the disconnection of USB device</PackageReleaseNotes>
-    <GeneratePackageOnBuild>true</GeneratePackageOnBuild>
+    <PackageReleaseNotes>Added partial read, folder listing, stream transfer and storage refresh bindings; works with libmtp builds without LIBMTP_Free or MTPZ; fixed string marshalling and file type size</PackageReleaseNotes>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
 
   <ItemGroup>
     <EmbeddedResource Update="MTPZ.resx">
-      <Generator>ResXFileCodeGenerator</Generator>
-      <LastGenOutput>MTPZ.Designer.cs</LastGenOutput>
+      <StronglyTypedLanguage>C#</StronglyTypedLanguage>
+      <StronglyTypedNamespace>LibMtpSharpStandardMacOS</StronglyTypedNamespace>
+      <StronglyTypedClassName>MTPZ</StronglyTypedClassName>
+      <StronglyTypedFileName>$(IntermediateOutputPath)MTPZ.Designer.cs</StronglyTypedFileName>
     </EmbeddedResource>
-  </ItemGroup>
-
-  <ItemGroup>
-    <Compile Update="MTPZ.Designer.cs">
-      <DesignTime>True</DesignTime>
-      <AutoGen>True</AutoGen>
-      <DependentUpon>MTPZ.resx</DependentUpon>
-    </Compile>
   </ItemGroup>
 
   <ItemGroup>

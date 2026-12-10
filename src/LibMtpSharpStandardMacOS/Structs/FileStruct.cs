@@ -43,10 +43,16 @@ namespace LibMtpSharpStandardMacOS.Structs
         /// </summary>
         public long ModificationDate;
 
+        private int _filetype;
+
         /// <summary>
         /// Filetype used for the current file
         /// </summary>
-        public FileTypeEnum Filetype;
+        public FileTypeEnum Filetype
+        {
+            get => (FileTypeEnum)(ushort)_filetype;
+            set => _filetype = (ushort)value;
+        }
 
         /// <summary>
         ///  Next file in list or NULL if last file 
