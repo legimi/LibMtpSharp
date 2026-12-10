@@ -13,13 +13,16 @@ You can see all the packages and differences in the table below:
 | Package name                                | Latest Version | Content                                                                                                                | Usage Instructions                                                          |
 |---------------------------------------------|----------------|------------------------------------------------------------------------------------------------------------------------|-----------------------------------------------------------------------------|
 | LibMtpSharp                                 | 0.1.3          | Contains the wrapper managed code. API coverage is limited and will improve in future versions.                        | Main package with logic. Required to be able to use libmpt                  |
-| LibMtpSharpStandardMacOS                    | 0.1.12         | Contains the wrapper managed code with MacOS dependencies for .Net standard                                            | Main package with logic for .Net standard when you target MacOS             |
+| LibMtpSharpStandardMacOS                    | 0.1.13         | Contains the wrapper managed code with MacOS dependencies for .Net standard                                            | Main package with logic for .Net standard when you target MacOS             |
 | LibMtpSharp.Native.Linux                    | 1.1.20-beta    | Linux native Libmtp library with custom improvements built for x64                                                     | Use if you target linux and instruct the user how to install dependencies   |
 | LibMtpSharp.Native.Linux.WithDependencies   | 1.1.20-beta    | Linux native dependencies built for x64 and references LibMtpSharp.Native.Linux package.                               | Use if you target linux and don't want user to manage dependencies          |
 | LibMtpSharp.Native.Windows                  | 1.1.20-beta    | Windows native Libmtp library with custom improvements built for x64                                                   | Use if you target Windows and instruct the user how to install dependencies |
 | LibMtpSharp.Native.Windows.WithDependencies | 1.1.20-beta    | Windows native dependencies built for x64 and references LibMtpSharp.Native.Windows package.                           | Use if you target Windows and don't want user to manage dependencies        |
 
 The dependencies package include following libraries: libgcrypt, libgpg-error, libiconv, libcharset and libusb.
+
+LibMtpSharpStandardMacOS 0.1.13 maps the structs of the official libmtp 1.1.23 built by `lib/MacOS/build-libmtp.sh`,
+not those of the fork used by the native packages above.
 
 ## How to build the macOS native libraries?
 
