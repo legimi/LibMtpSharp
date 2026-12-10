@@ -64,9 +64,20 @@ namespace LibMtpSharpStandardMacOS
             if (_cached)
                 throw new ApplicationException(
                     "GetFolderContent cannot be called on cached device. Open device with cached: false");
-            using var fileList = new FileAndFolderList(_mptDeviceStructPointer,
-                storageId,
-                folderId ?? LibMtpLibrary.LibmtpFilesAndFoldersRoot);
+            var parentId = folderId ?? LibMtpLibrary.LibmtpFilesAndFoldersRoot;
+            // libmtp returns NULL both for an empty folder and for a failed request; only a failure leaves
+            // an entry on the error stack, so stale entries are dropped first.
+            LibMtpLibrary.TakeErrorStack(_mptDeviceStructPointer);
+            var listPtr = LibMtpLibrary.GetParentContent(_mptDeviceStructPointer, storageId, parentId);
+            if (listPtr == IntPtr.Zero)
+            {
+                var errorStack = LibMtpLibrary.TakeErrorStack(_mptDeviceStructPointer);
+                if (errorStack.Count > 0)
+                    throw new MtpOperationException($"Failed to list the folder {parentId}.", errorStack);
+                yield break;
+            }
+
+            using var fileList = new FileAndFolderList(listPtr);
             foreach (var file in fileList)
                 yield return file;
         }
