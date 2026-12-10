@@ -327,7 +327,16 @@ namespace LibMtpSharpStandardMacOS
                 var result = LibMtpLibrary.SendFileFromHandler(_mptDeviceStructPointer, getFunc, ref fileStruct);
                 GC.KeepAlive(getFunc);
                 if (result != 0)
-                    throw CreateOperationException($"Failed to send the file {fileName} to the device.", failure);
+                {
+                    // libmtp fills item_id once the object info is accepted, before the data phase.
+                    var message = $"Failed to send the file {fileName} to the device.";
+                    var errorStack = LibMtpLibrary.TakeErrorStack(_mptDeviceStructPointer);
+                    var objectId = fileStruct.ItemId == 0 ? Option.None<uint>() : fileStruct.ItemId.Some();
+                    throw failure.Match(
+                        e => new SendFileException(message, errorStack, objectId, e),
+                        () => new SendFileException(message, errorStack, objectId));
+                }
+
                 return fileStruct.ItemId;
             }
             finally
