@@ -1,7 +1,8 @@
 #!/bin/bash
 # Builds libusb 1.0.30 + libmtp 1.1.23 as universal (x86_64 + arm64) dylibs for macOS 12+.
 set -euo pipefail
-ROOT="$1"
+# Absolute, because the build cds into its work folders and configure needs an absolute --prefix.
+ROOT="$(mkdir -p "${1:?usage: build-libmtp.sh <dir>}" && cd "$1" && pwd)"
 SRC="$ROOT/src"
 OUT="$ROOT/out"
 export MACOSX_DEPLOYMENT_TARGET=12.0
